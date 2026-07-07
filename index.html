@@ -31,6 +31,17 @@
         .progress-fill { background: white; height: 100%; border-radius: 10px; transition: width 0.5s ease; }
         .today-info { display: flex; justify-content: space-between; font-size: 0.85em; margin-top: 8px; opacity: 0.9; }
 
+        /* 累计积分 */
+        .total-score {
+            background: linear-gradient(135deg, #f6d365 0%, #fda085 100%);
+            border-radius: 12px; padding: 12px; text-align: center;
+            color: white; margin-bottom: 15px;
+            display: flex; justify-content: space-around; align-items: center;
+        }
+        .total-score .total-num { font-size: 1.8em; font-weight: bold; }
+        .total-score .total-label { font-size: 0.8em; opacity: 0.9; }
+        .total-score .total-item { text-align: center; }
+
         /* 分类 */
         .category { margin-bottom: 18px; border-bottom: 1px dashed #eee; padding-bottom: 12px; }
         .category:last-of-type { border-bottom: none; }
@@ -85,6 +96,29 @@
         .history-tasks { font-size: 0.85em; color: #666; margin-top: 5px; }
         .no-history { text-align: center; color: #999; padding: 20px; }
 
+        /* 日期筛选 */
+        .date-filter {
+            display: flex; gap: 8px; margin-bottom: 15px; align-items: center;
+            flex-wrap: wrap;
+        }
+        .date-filter label { font-size: 0.85em; color: #666; }
+        .date-filter input[type="date"] {
+            flex: 1; min-width: 0; padding: 8px; border: 1px solid #ddd;
+            border-radius: 8px; font-size: 0.85em; color: #333;
+        }
+        .date-filter .btn-filter {
+            padding: 8px 14px; border: none; border-radius: 8px;
+            background: linear-gradient(135deg, #667eea, #764ba2); color: white;
+            font-size: 0.85em; font-weight: bold; cursor: pointer; white-space: nowrap;
+        }
+        .date-filter .btn-filter:active { transform: scale(0.96); }
+        .total-summary {
+            background: linear-gradient(135deg, #f6d365 0%, #fda085 100%);
+            border-radius: 10px; padding: 12px; text-align: center;
+            color: white; margin-bottom: 15px; font-weight: bold;
+        }
+        .total-summary .big-num { font-size: 2em; }
+
         /* 提示 */
         .toast {
             position: fixed; top: 20px; left: 50%; transform: translateX(-50%) translateY(-100px);
@@ -113,7 +147,18 @@
         </div>
     </div>
 
-    <!-- 家务类 -->
+    <!-- 累计积分 -->
+    <div class="total-score">
+        <div class="total-item">
+            <div class="total-label">🏆 累计积分</div>
+            <div class="total-num" id="totalScore">0</div>
+        </div>
+        <div class="total-item">
+            <div class="total-label">📅 累计打卡</div>
+            <div class="total-num" id="totalDays">0</div>
+            <div class="total-label">天</div>
+        </div>
+    </div>
     <div class="category">
         <div class="category-title">🧹 家务与自理 (2积分/次)</div>
         <label class="task-item" data-score="2" data-task="洗碗">
@@ -228,6 +273,22 @@
     <div class="modal">
         <button class="modal-close" onclick="closeHistory()">&times;</button>
         <h3>📋 历史记录</h3>
+
+        <!-- 日期筛选 -->
+        <div class="date-filter">
+            <label>从</label>
+            <input type="date" id="startDate">
+            <label>到</label>
+            <input type="date" id="endDate">
+            <button class="btn-filter" onclick="filterHistory()">查询</button>
+        </div>
+
+        <!-- 累计积分汇总 -->
+        <div class="total-summary" id="totalSummary" style="display:none;">
+            筛选期间累计积分：<span class="big-num" id="filteredTotal">0</span> 分
+            &nbsp;|&nbsp; 共 <span id="filteredDays">0</span> 天
+        </div>
+
         <div id="historyList"></div>
     </div>
 </div>
@@ -287,6 +348,7 @@
         });
 
         updateScoreDisplay(today.score, today.tasks.length);
+        updateTotalDisplay();
 
         // 显示日期
         const now = new Date();
@@ -320,6 +382,7 @@
         // 实时保存到 localStorage
         saveTodayData(today);
         updateScoreDisplay(today.score, today.tasks.length);
+        updateTotalDisplay();
     }
 
     // 更新积分显示
@@ -350,18 +413,77 @@
         showToast('🔄 今日已重置');
     }
 
+    // ========== 累计积分 ==========
+    function updateTotalDisplay() {
+        const all = loadAllData();
+        const keys = Object.keys(all);
+        let totalScore = 0;
+        let totalDays = 0;
+        keys.forEach(key => {
+            if (all[key].score > 0) {
+                totalScore += all[key].score;
+                totalDays++;
+            }
+        });
+        document.getElementById('totalScore').textContent = totalScore;
+        document.getElementById('totalDays').textContent = totalDays;
+    }
+
     // ========== 历史记录 ==========
     function showHistory() {
+        // 默认日期：最近7天
+        const today = new Date();
+        const weekAgo = new Date(today);
+        weekAgo.setDate(weekAgo.getDate() - 6);
+        document.getElementById('endDate').value = formatDate(today);
+        document.getElementById('startDate').value = formatDate(weekAgo);
+        filterHistory();
+        document.getElementById('historyModal').classList.add('show');
+    }
+
+    function formatDate(d) {
+        return d.getFullYear() + '-' +
+            String(d.getMonth() + 1).padStart(2, '0') + '-' +
+            String(d.getDate()).padStart(2, '0');
+    }
+
+    function filterHistory() {
         const all = loadAllData();
-        const keys = Object.keys(all).sort().reverse(); // 最新在前
+        const start = document.getElementById('startDate').value;
+        const end = document.getElementById('endDate').value;
         const list = document.getElementById('historyList');
 
+        // 筛选日期范围内的记录
+        let keys = Object.keys(all).sort().reverse();
+        if (start) keys = keys.filter(k => k >= start);
+        if (end) keys = keys.filter(k => k <= end);
+
+        // 计算筛选后的累计积分
+        let filteredTotal = 0;
+        let filteredDays = 0;
+        keys.forEach(key => {
+            filteredTotal += all[key].score;
+            if (all[key].score > 0) filteredDays++;
+        });
+
+        // 显示汇总
+        const summary = document.getElementById('totalSummary');
+        if (start || end) {
+            summary.style.display = 'block';
+            document.getElementById('filteredTotal').textContent = filteredTotal;
+            document.getElementById('filteredDays').textContent = filteredDays;
+        } else {
+            summary.style.display = 'none';
+        }
+
         if (keys.length === 0) {
-            list.innerHTML = '<div class="no-history">还没有历史记录哦～<br>快去完成任务吧！</div>';
+            list.innerHTML = '<div class="no-history">该日期范围内没有记录哦～</div>';
         } else {
             list.innerHTML = keys.map(key => {
                 const record = all[key];
-                const dateStr = key.replace(/-/g, '/');
+                const d = new Date(key);
+                const weekDays = ['日', '一', '二', '三', '四', '五', '六'];
+                const dateStr = `${d.getMonth()+1}月${d.getDate()}日 周${weekDays[d.getDay()]}`;
                 return `
                     <div class="history-item">
                         <div class="history-date">📅 ${dateStr}</div>
@@ -371,8 +493,6 @@
                 `;
             }).join('');
         }
-
-        document.getElementById('historyModal').classList.add('show');
     }
 
     function closeHistory() {
