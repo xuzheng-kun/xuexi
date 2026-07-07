@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>暑假积分挑战计划</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, 'Segoe UI', Tahoma, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh; padding: 15px; color: #333;
+        }
+        .container {
+            max-width: 500px; margin: 0 auto; background: white;
+            padding: 20px; border-radius: 16px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.15);
+        }
+        h1 { text-align: center; color: #2c3e50; font-size: 1.5em; margin-bottom: 5px; }
+        .goal { text-align: center; color: #e67e22; font-weight: bold; margin-bottom: 15px; font-size: 1.1em; }
+
+        /* 积分面板 */
+        .score-panel {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            border-radius: 12px; padding: 15px; text-align: center;
+            color: white; margin-bottom: 20px;
+        }
+        .score-panel .score-num { font-size: 2.5em; font-weight: bold; }
+        .score-panel .score-label { font-size: 0.9em; opacity: 0.9; }
+        .progress-bar { background: rgba(255,255,255,0.3); border-radius: 10px; height: 10px; margin-top: 10px; overflow: hidden; }
+        .progress-fill { background: white; height: 100%; border-radius: 10px; transition: width 0.5s ease; }
+        .today-info { display: flex; justify-content: space-between; font-size: 0.85em; margin-top: 8px; opacity: 0.9; }
+
+        /* 分类 */
+        .category { margin-bottom: 18px; border-bottom: 1px dashed #eee; padding-bottom: 12px; }
+        .category:last-of-type { border-bottom: none; }
+        .category-title { font-size: 1em; color: #3498db; font-weight: bold; margin-bottom: 8px; }
+        .task-item {
+            display: flex; align-items: center; padding: 10px 8px;
+            cursor: pointer; transition: all 0.2s; border-radius: 8px;
+        }
+        .task-item:hover { background-color: #f1f8ff; }
+        .task-item:active { transform: scale(0.98); }
+        input[type="checkbox"] { width: 22px; height: 22px; margin-right: 10px; cursor: pointer; accent-color: #667eea; flex-shrink: 0; }
+        .task-label { font-size: 0.95em; flex: 1; }
+        .task-score {
+            background: #e8f4fc; color: #2980b9; padding: 2px 8px;
+            border-radius: 10px; font-size: 0.75em; font-weight: bold; flex-shrink: 0;
+        }
+        .completed .task-label { text-decoration: line-through; color: #aaa; }
+
+        /* 按钮区 */
+        .btn-group { display: flex; gap: 10px; margin-top: 20px; }
+        .btn {
+            flex: 1; padding: 12px; border: none; border-radius: 10px;
+            font-size: 1em; font-weight: bold; cursor: pointer; transition: all 0.2s;
+        }
+        .btn:active { transform: scale(0.96); }
+        .btn-save { background: linear-gradient(135deg, #43e97b, #38f9d7); color: #fff; }
+        .btn-reset { background: linear-gradient(135deg, #fa709a, #fee140); color: #fff; }
+        .btn-history { background: linear-gradient(135deg, #a18cd1, #fbc2eb); color: #fff; }
+
+        /* 历史记录弹窗 */
+        .modal-overlay {
+            display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5); z-index: 100; justify-content: center; align-items: center;
+            padding: 20px;
+        }
+        .modal-overlay.show { display: flex; }
+        .modal {
+            background: white; border-radius: 16px; padding: 20px; width: 100%;
+            max-width: 450px; max-height: 70vh; overflow-y: auto;
+        }
+        .modal h3 { margin-bottom: 15px; color: #2c3e50; }
+        .modal-close {
+            float: right; background: none; border: none; font-size: 1.5em;
+            cursor: pointer; color: #999; line-height: 1;
+        }
+        .history-item {
+            background: #f8f9fa; border-radius: 10px; padding: 12px;
+            margin-bottom: 10px;
+        }
+        .history-date { font-weight: bold; color: #667eea; margin-bottom: 5px; }
+        .history-score { color: #e67e22; font-weight: bold; }
+        .history-tasks { font-size: 0.85em; color: #666; margin-top: 5px; }
+        .no-history { text-align: center; color: #999; padding: 20px; }
+
+        /* 提示 */
+        .toast {
+            position: fixed; top: 20px; left: 50%; transform: translateX(-50%) translateY(-100px);
+            background: #333; color: white; padding: 12px 24px; border-radius: 25px;
+            font-size: 0.9em; transition: transform 0.3s ease; z-index: 200;
+        }
+        .toast.show { transform: translateX(-50%) translateY(0); }
+
+        .footer { text-align: center; margin-top: 15px; font-size: 0.75em; color: #bbb; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🌟 暑假积分挑战</h1>
+    <div class="goal">🎯 目标积分：400分</div>
+
+    <!-- 积分面板 -->
+    <div class="score-panel">
+        <div class="score-label">今日积分</div>
+        <div class="score-num" id="todayScore">0</div>
+        <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+        <div class="today-info">
+            <span id="dateDisplay"></span>
+            <span id="completedCount">已完成 0 项</span>
+        </div>
+    </div>
+
+    <!-- 家务类 -->
+    <div class="category">
+        <div class="category-title">🧹 家务与自理 (2积分/次)</div>
+        <label class="task-item" data-score="2" data-task="洗碗">
+            <input type="checkbox" onchange="toggleTask(this)">
+            <span class="task-label">洗碗</span>
+            <span class="task-score">+2</span>
+        </label>
+        <label class="task-item" data-score="2" data-task="晾衣服/折衣服">
+            <input type="checkbox" onchange="toggleTask(this)">
+            <span class="task-label">晾衣服 / 折衣服</span>
+            <span class="task-score">+2</span>
+        </label>
+        <label class="task-item" data-score="2" data-task="拖地">
+            <input type="checkbox" onchange="toggleTask(this)">
+            <span class="task-label">拖地</span>
+            <span class="task-score">+2</span>
+        </label>
+        <label class="task-item" data-score="2" data-task="取快递/递物品">
+            <input type="checkbox" onchange="toggleTask(this)">
+            <span class="task-label">取快递 / 递物品</span>
+            <span class="task-score">+2</span>
+        </label>
+        <label class="task-item" data-score="2" data-task="洗衣服/保持衣服干净">
+            <input type="checkbox" onchange="toggleTask(this)">
+            <span class="task-label">洗衣服 / 保持衣服干净</span>
+            <span class="task-score">+2</span>
+        </label>
+        <label class="task-item" data-score="2" data-task="鞋子放好">
+            <input type="checkbox" onchange="toggleTask(this)">
+            <span class="task-label">鞋子放好（进门立刻摆整齐）</span>
+            <span class="task-score">+2</span>
+        </label>
+    </div>
+
+    <!-- 学习类 -->
+    <div class="category">
+        <div class="category-title">📚 学习与提升 (3积分/次)</div>
+        <label class="task-item" data-score="3" data-task="主动阅读1小时">
+            <input type="checkbox" onchange="toggleTask(this)">
+            <span class="task-label">主动阅读 1 小时</span>
+            <span class="task-score">+3</span>
+        </label>
+        <label class="task-item" data-score="3" data-task="主动做53试卷">
+            <input type="checkbox" onchange="toggleTask(this)">
+            <span class="task-label">主动做 53 试卷</span>
+            <span class="task-score">+3</span>
+        </label>
+        <label class="task-item" data-score="3" data-task="读英语一单元">
+            <input type="checkbox" onchange="toggleTask(this)">
+            <span class="task-label">读英语一单元</span>
+            <span class="task-score">+3</span>
+        </label>
+        <label class="task-item" data-score="3" data-task="9:30准时睡觉">
+            <input type="checkbox" onchange="toggleTask(this)">
+            <span class="task-label">9:30 准时睡觉</span>
+            <span class="task-score">+3</span>
+        </label>
+        <label class="task-item" data-score="3" data-task="主动复习/预习">
+            <input type="checkbox" onchange="toggleTask(this)">
+            <span class="task-label">主动复习 / 预习功课</span>
+            <span class="task-score">+3</span>
+        </label>
+    </div>
+
+    <!-- 运动类 -->
+    <div class="category">
+        <div class="category-title">🏃 运动与健康 (5积分/次)</div>
+        <label class="task-item" data-score="5" data-task="运动半小时以上">
+            <input type="checkbox" onchange="toggleTask(this)">
+            <span class="task-label">运动半小时以上</span>
+            <span class="task-score">+5</span>
+        </label>
+        <label class="task-item" data-score="5" data-task="跳绳500个">
+            <input type="checkbox" onchange="toggleTask(this)">
+            <span class="task-label">跳绳 500 个</span>
+            <span class="task-score">+5</span>
+        </label>
+    </div>
+
+    <!-- 特别任务 -->
+    <div class="category">
+        <div class="category-title">⭐ 特别任务 (10积分/次)</div>
+        <label class="task-item" data-score="10" data-task="帮做一顿饭">
+            <input type="checkbox" onchange="toggleTask(this)">
+            <span class="task-label">帮做一顿饭</span>
+            <span class="task-score">+10</span>
+        </label>
+        <label class="task-item" data-score="10" data-task="整理自己房间">
+            <input type="checkbox" onchange="toggleTask(this)">
+            <span class="task-label">整理自己房间（干净整洁）</span>
+            <span class="task-score">+10</span>
+        </label>
+        <label class="task-item" data-score="10" data-task="学会一项新技能">
+            <input type="checkbox" onchange="toggleTask(this)">
+            <span class="task-label">学会一项新技能</span>
+            <span class="task-score">+10</span>
+        </label>
+    </div>
+
+    <!-- 操作按钮 -->
+    <div class="btn-group">
+        <button class="btn btn-save" onclick="saveToday()">💾 保存今日</button>
+        <button class="btn btn-history" onclick="showHistory()">📋 历史记录</button>
+        <button class="btn btn-reset" onclick="resetToday()">🔄 重置今日</button>
+    </div>
+
+    <div class="footer">💪 坚持就是胜利！加油！</div>
+</div>
+
+<!-- 历史记录弹窗 -->
+<div class="modal-overlay" id="historyModal">
+    <div class="modal">
+        <button class="modal-close" onclick="closeHistory()">&times;</button>
+        <h3>📋 历史记录</h3>
+        <div id="historyList"></div>
+    </div>
+</div>
+
+<!-- 提示 -->
+<div class="toast" id="toast"></div>
+
+<script>
+    // ========== 存储相关 ==========
+    const STORAGE_KEY = 'summer_plan_data';
+
+    // 获取今天的日期 key: "2026-07-07"
+    function getTodayKey() {
+        const d = new Date();
+        return d.getFullYear() + '-' +
+            String(d.getMonth() + 1).padStart(2, '0') + '-' +
+            String(d.getDate()).padStart(2, '0');
+    }
+
+    // 读取所有数据
+    function loadAllData() {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : {};
+    }
+
+    // 保存所有数据
+    function saveAllData(data) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    }
+
+    // 读取今日数据
+    function loadToday() {
+        const all = loadAllData();
+        return all[getTodayKey()] || { tasks: [], score: 0 };
+    }
+
+    // 保存今日数据
+    function saveTodayData(todayData) {
+        const all = loadAllData();
+        all[getTodayKey()] = todayData;
+        saveAllData(all);
+    }
+
+    // ========== 页面逻辑 ==========
+
+    // 初始化：加载今日已保存的状态
+    function init() {
+        const today = loadToday();
+        const items = document.querySelectorAll('.task-item');
+
+        items.forEach(item => {
+            const taskName = item.dataset.task;
+            if (today.tasks.includes(taskName)) {
+                item.querySelector('input').checked = true;
+                item.classList.add('completed');
+            }
+        });
+
+        updateScoreDisplay(today.score, today.tasks.length);
+
+        // 显示日期
+        const now = new Date();
+        const weekDays = ['日', '一', '二', '三', '四', '五', '六'];
+        document.getElementById('dateDisplay').textContent =
+            `${now.getMonth() + 1}月${now.getDate()}日 周${weekDays[now.getDay()]}`;
+    }
+
+    // 勾选/取消任务
+    function toggleTask(checkbox) {
+        const item = checkbox.closest('.task-item');
+        const score = parseInt(item.dataset.score);
+        const taskName = item.dataset.task;
+        const today = loadToday();
+
+        if (checkbox.checked) {
+            item.classList.add('completed');
+            if (!today.tasks.includes(taskName)) {
+                today.tasks.push(taskName);
+                today.score += score;
+            }
+        } else {
+            item.classList.remove('completed');
+            const idx = today.tasks.indexOf(taskName);
+            if (idx > -1) {
+                today.tasks.splice(idx, 1);
+                today.score -= score;
+            }
+        }
+
+        // 实时保存到 localStorage
+        saveTodayData(today);
+        updateScoreDisplay(today.score, today.tasks.length);
+    }
+
+    // 更新积分显示
+    function updateScoreDisplay(score, count) {
+        document.getElementById('todayScore').textContent = score;
+        document.getElementById('completedCount').textContent = `已完成 ${count} 项`;
+        const pct = Math.min((score / 400) * 100, 100);
+        document.getElementById('progressFill').style.width = pct + '%';
+    }
+
+    // 手动保存（其实已经实时保存了，这个按钮作为确认提示）
+    function saveToday() {
+        const today = loadToday();
+        saveTodayData(today);
+        showToast('✅ 今日记录已保存！积分：' + today.score);
+    }
+
+    // 重置今日
+    function resetToday() {
+        if (!confirm('确定要重置今天的所有打卡吗？')) return;
+        const items = document.querySelectorAll('.task-item');
+        items.forEach(item => {
+            item.querySelector('input').checked = false;
+            item.classList.remove('completed');
+        });
+        saveTodayData({ tasks: [], score: 0 });
+        updateScoreDisplay(0, 0);
+        showToast('🔄 今日已重置');
+    }
+
+    // ========== 历史记录 ==========
+    function showHistory() {
+        const all = loadAllData();
+        const keys = Object.keys(all).sort().reverse(); // 最新在前
+        const list = document.getElementById('historyList');
+
+        if (keys.length === 0) {
+            list.innerHTML = '<div class="no-history">还没有历史记录哦～<br>快去完成任务吧！</div>';
+        } else {
+            list.innerHTML = keys.map(key => {
+                const record = all[key];
+                const dateStr = key.replace(/-/g, '/');
+                return `
+                    <div class="history-item">
+                        <div class="history-date">📅 ${dateStr}</div>
+                        <div class="history-score">积分：${record.score} 完成：${record.tasks.length} 项</div>
+                        <div class="history-tasks">${record.tasks.length > 0 ? '✅ ' + record.tasks.join('、') : '暂无完成任务'}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        document.getElementById('historyModal').classList.add('show');
+    }
+
+    function closeHistory() {
+        document.getElementById('historyModal').classList.remove('show');
+    }
+
+    // 点击遮罩关闭
+    document.getElementById('historyModal').addEventListener('click', function(e) {
+        if (e.target === this) closeHistory();
+    });
+
+    // ========== Toast 提示 ==========
+    function showToast(msg) {
+        const toast = document.getElementById('toast');
+        toast.textContent = msg;
+        toast.classList.add('show');
+        setTimeout(() => toast.classList.remove('show'), 2000);
+    }
+
+    // 启动
+    init();
+</script>
+
+</body>
+</html>
